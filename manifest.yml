@@ -1,0 +1,12 @@
+---
+applications:
+  - name: pricebook-automation
+    no-route: true
+    instances: 1
+    command: npm run start
+    disk_quota: 1024M
+    memory: 1024M
+    health-check-type: process
+    timeout: 180
+    buildpacks:
+      - https://github.com/cloudfoundry/nodejs-buildpack
