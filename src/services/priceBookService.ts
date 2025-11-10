@@ -14,16 +14,31 @@ const readPricebook = async (
   workbook.clearThemes();
   const worksheet = workbook.getWorksheet(sheetName) as ExcelJS.Worksheet;
 
-  // Find header row by looking for the header marker
+  console.log(`Reading sheet "${sheetName}" from file: ${path.parse(filePath).base}`);
+  console.log(`Looking for header marker: "${headerMarker}"`);
+  console.log(`Sheet has ${worksheet.rowCount} rows`);
+
+  // Find header row by looking for the header marker in ANY column
   let headerRowNumber = -1;
+  
   for (let i = 1; i <= worksheet.rowCount; i++) {
     const row = worksheet.getRow(i);
-    if (row.getCell(headerMarkerColumn).value === headerMarker) {
-      headerRowNumber = i;
-      break;
+    // Search across all columns in this row
+    for (let col = 1; col <= row.cellCount; col++) {
+      const cellValue = row.getCell(col).value;
+      if (cellValue === headerMarker) {
+        headerRowNumber = i;
+        console.log(`Found header marker at row ${i}, column ${col}`);
+        break;
+      }
     }
+    if (headerRowNumber !== -1) break;
   }
-  if (headerRowNumber === -1) throw new Error('Excel could not be parsed: Header row is missing');
+  
+  if (headerRowNumber === -1) {
+    console.error(`ERROR: Could not find header marker "${headerMarker}" in any column of sheet "${sheetName}"`);
+    throw new Error('Excel could not be parsed: Header row is missing');
+  }
 
   // Extract headers
   const headerRow = worksheet.getRow(headerRowNumber);
@@ -73,8 +88,37 @@ const compareSheets = async (
   headerMarker: string | null,
   headerMarkerColumn: number = 1,
 ) => {
-  const oldData = await readPricebook(oldFilePath, sheetName, headerMarker, headerMarkerColumn);
-  const newData = await readPricebook(newFilePath, sheetName, headerMarker, headerMarkerColumn);
+  const oldResult = await readPricebook(oldFilePath, sheetName, headerMarker, headerMarkerColumn);
+  const newResult = await readPricebook(newFilePath, sheetName, headerMarker, headerMarkerColumn);
+
+  // Align columns by header names
+  const oldHeaders = oldResult.headers;
+  const newHeaders = newResult.headers;
+  
+  // Create a union of all column names from both files
+  const allColumns = [...new Set([...oldHeaders, ...newHeaders])];
+  
+  // Reindex old data to match the unified column order
+  const oldData = [allColumns]; // Start with unified headers
+  for (let i = 1; i < oldResult.data.length; i++) {
+    const row = oldResult.data[i];
+    const reindexedRow = allColumns.map(colName => {
+      const oldIndex = oldHeaders.indexOf(colName);
+      return oldIndex >= 0 ? row[oldIndex] : '';
+    });
+    oldData.push(reindexedRow);
+  }
+  
+  // Reindex new data to match the unified column order
+  const newData = [allColumns]; // Start with unified headers
+  for (let i = 1; i < newResult.data.length; i++) {
+    const row = newResult.data[i];
+    const reindexedRow = allColumns.map(colName => {
+      const newIndex = newHeaders.indexOf(colName);
+      return newIndex >= 0 ? row[newIndex] : '';
+    });
+    newData.push(reindexedRow);
+  }
 
   const diffData = getDiffData(oldData, newData);
 

@@ -19,7 +19,7 @@ const compareCadence = async () => {
     changeSummaryPath,
     'Pricebook',
     'Product Number',
-    1,
+    2,
   );
 
   console.log('CADENCE COMPARISON COMPLETED');

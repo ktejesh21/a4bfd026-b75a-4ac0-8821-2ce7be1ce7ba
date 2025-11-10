@@ -39,14 +39,6 @@ const fillRowBackground = (worksheet, rowNumber, rowLength, color) => {
   }
 };
 
-const fillCellBackground = (worksheet, rowNumber, columnNumber, color) => {
-  worksheet.getRow(rowNumber).getCell(columnNumber).fill = {
-    type: 'pattern',
-    pattern: 'solid',
-    fgColor: { argb: color },
-  };
-};
-
 const autoFitColumn = (worksheet, columnNumber, contentLength) => {
   const minLength = 10;
   const maxLength = Infinity;
@@ -67,27 +59,6 @@ const autoFitRow = (row, worksheet) => {
   });
 };
 
-const addModifiedRowDiff = (row, worksheet, changelogColor) => {
-  const modifiedColumns = [1];
-
-  row.forEach((cell: any, index: any) => {
-    if ((typeof cell === 'string' || cell instanceof String) && cell.includes('->')) {
-      const regex = /-+>/g;
-      row[index] = cell.replace(regex, ' ---> ');
-      modifiedColumns.push(index + 1);
-    }
-  });
-
-  worksheet.addRow(row).commit();
-
-  modifiedColumns.forEach((index: any) => {
-    fillCellBackground(worksheet, worksheet.rowCount, index, changelogColor);
-  });
-
-  // Auto-fit all columns in the row
-  autoFitRow(row, worksheet);
-};
-
 const generateExcelFromDiff = async (diffData: any, filePath: string, sheetName: string) => {
   // Open Excel file and create sheet
   const workbook = new ExcelJS.Workbook();
@@ -96,12 +67,15 @@ const generateExcelFromDiff = async (diffData: any, filePath: string, sheetName:
   workbook.addWorksheet(sheetName);
   const worksheet = workbook.getWorksheet(sheetName) as ExcelJS.Worksheet;
 
-  // Ignore unchanged rows and skipped rows
-  diffData = diffData.filter((row) => row[0] && row[0] != '...');
+  // Filter to only show header and added rows (ignore unchanged, removed, modified, reordered)
+  diffData = diffData.filter((row) => {
+    const firstCell = row[0];
+    return firstCell === '@@' || firstCell === '+++'; // Only header and added rows
+  });
 
   // Handle case where no changes were detected
   if (diffData.length === 1 && diffData[0][0] === '@@')
-    diffData = [['@@'], ['No changes detected']];
+    diffData = [['@@'], ['No new rows added']];
 
   let headerRowLength;
   diffData.forEach((row: any) => {
@@ -110,27 +84,13 @@ const generateExcelFromDiff = async (diffData: any, filePath: string, sheetName:
     let bold;
 
     if (firstCell === '@@') {
-      row[0] = 'Change Summary';
+      row[0] = 'New Rows Added';
       bold = true;
       changelogColor = 'bfbfbf';
       headerRowLength = row.length;
     } else if (firstCell === '+++') {
       row[0] = 'Row Added';
       changelogColor = 'c6efce';
-    } else if (firstCell === '---') {
-      row[0] = 'Row Removed';
-      changelogColor = 'ffc7ce';
-    } else if (firstCell === ':') {
-      row[0] = 'Row Re-ordered';
-      changelogColor = 'dce6f1';
-    } else if (firstCell === '+') {
-      row[0] = 'Row cells changed';
-      changelogColor = 'ffcc99';
-    } else if (/-+>/g.test(firstCell)) {
-      row[0] = 'Row Modified';
-      changelogColor = 'ffeb9c';
-      addModifiedRowDiff(row, worksheet, changelogColor);
-      return;
     }
 
     // Write row
